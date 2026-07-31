@@ -1,0 +1,130 @@
+{% extends "leads/base.html" %}
+{% block title %}{{ lead.name }}{% endblock %}
+{% block content %}
+<main class="detail-layout">
+  <section class="lead-detail">
+    <div class="detail-nav">
+      {% if prev_id %}
+        <a class="nav-step" href="{% url 'leads:detail' prev_id %}"><i data-lucide="arrow-left"></i><span>Попередній</span></a>
+      {% else %}
+        <span class="nav-step disabled"><i data-lucide="arrow-left"></i><span>Початок</span></span>
+      {% endif %}
+      <div class="nav-progress" style="--lead-progress: {% widthratio position total 100 %}%;">
+        <a href="{% url 'leads:list' %}"><i data-lucide="layout-list"></i> До списку</a>
+        <b>{{ position }} / {{ total }}</b>
+        <small>перегляд лідів</small>
+      </div>
+      {% if next_id %}
+        <a class="nav-step next" href="{% url 'leads:detail' next_id %}"><span>Наступний</span><i data-lucide="arrow-right"></i></a>
+      {% else %}
+        <span class="nav-step disabled next"><span>Фініш</span><i data-lucide="arrow-right"></i></span>
+      {% endif %}
+    </div>
+
+    <div class="profile">
+      <div>
+        <span class="priority {{ lead.priority }}">{{ lead.get_priority_display }} · {{ lead.score }}</span>
+        <h1>{{ lead.name }}</h1>
+        <p>{{ lead.business_direction|default:"Малий бізнес" }} · {{ lead.category_label|default:lead.category }} · {{ lead.city }}</p>
+      </div>
+      <form method="post" action="{% url 'leads:delete' lead.pk %}" onsubmit="return confirm('Удалить лид?')">
+        {% csrf_token %}
+        <button class="danger icon-button" type="submit"><i data-lucide="trash-2"></i> Видалити</button>
+      </form>
+    </div>
+
+    <div class="info-grid">
+      <div class="info-item"><i data-lucide="map-pin"></i><b>Адреса</b><span>{{ lead.address|default:"не вказано" }}</span></div>
+      <div class="info-item"><i data-lucide="phone"></i><b>Телефон</b><span>{% if lead.phone %}<a href="tel:{{ lead.phone }}">{{ lead.phone }}</a>{% else %}немає{% endif %}</span></div>
+      <div class="info-item"><i data-lucide="mail"></i><b>Email</b><span>{% if lead.email %}<a href="mailto:{{ lead.email }}">{{ lead.email }}</a>{% else %}немає{% endif %}</span></div>
+      <div class="info-item"><i data-lucide="globe-2"></i><b>Сайт</b><span>{% if lead.website %}<a href="{{ lead.website }}" target="_blank">{{ lead.website }}</a>{% else %}немає{% endif %}</span></div>
+      <div class="info-item"><i data-lucide="{{ lead.website_audit_icon }}"></i><b>Аудит сайту</b><span>{{ lead.get_website_audit_status_display }}{% if lead.website_audit_score %} · {{ lead.website_audit_score }}/100{% endif %}{% if lead.website_audit_summary %}<br>{{ lead.website_audit_summary }}{% endif %}</span></div>
+      <div class="info-item"><i data-lucide="briefcase"></i><b>Напрям</b><span>{{ lead.business_direction|default:"не визначено" }}</span></div>
+      <div class="info-item"><i data-lucide="store"></i><b>Тип бізнесу</b><span>{{ lead.category_label|default:lead.category }}</span></div>
+      <div class="info-item"><i data-lucide="clock-3"></i><b>Графік</b><span>{{ lead.opening_hours|default:"не вказано" }}</span></div>
+      <div class="info-item"><i data-lucide="badge-check"></i><b>Бренд / оператор</b><span>{{ lead.brand|default:"" }} {% if lead.operator %}{{ lead.operator }}{% endif %}{% if not lead.brand and not lead.operator %}не вказано{% endif %}</span></div>
+      <div class="info-item"><i data-lucide="share-2"></i><b>Соцмережі</b><span>{{ lead.social_links|default:"не знайдено в OSM" }}</span></div>
+      <div class="info-item"><i data-lucide="message-circle"></i><b>Месенджери</b><span>{{ lead.messengers|default:"не знайдено в OSM" }}</span></div>
+      <div class="info-item"><i data-lucide="database"></i><b>Джерело</b><span>{{ lead.source }} · {{ lead.source_id }}</span></div>
+      <div class="info-item"><i data-lucide="navigation"></i><b>Карта</b><span>{% if lead.lat and lead.lon %}<a target="_blank" href="https://www.openstreetmap.org/?mlat={{ lead.lat }}&mlon={{ lead.lon }}#map=18/{{ lead.lat }}/{{ lead.lon }}">відкрити точку</a>{% else %}немає координат{% endif %}</span></div>
+    </div>
+
+    <section class="script-box">
+      <h2><i data-lucide="sparkles"></i> Що пропонувати</h2>
+      <p>{{ lead.offer_angle }}</p>
+      {% if lead.website_audit_status != "unknown" %}
+        <h2><i data-lucide="{{ lead.website_audit_icon }}"></i> Привід по сайту</h2>
+        <p>{{ lead.website_audit_summary|default:lead.get_website_audit_status_display }}</p>
+      {% endif %}
+      <h2><i data-lucide="search"></i> Як знайти контакт</h2>
+      <ul>
+        <li>Шукай: “{{ lead.name }} {{ lead.city }} телефон”.</li>
+        <li>Перевір Google Maps, Instagram, Facebook, Prom.ua, OLX, сайт у профілі.</li>
+        <li>Якщо є адреса, шукай по адресі: “{{ lead.address }}”.</li>
+        <li>Коли знайшов телефон або сторінку, внеси нижче і став “Готовий до дзвінка”.</li>
+      </ul>
+      <div class="quick-links">
+        <a target="_blank" href="https://www.google.com/search?q={{ lead.name|urlencode }}+{{ lead.city|urlencode }}+телефон"><i data-lucide="search"></i> Google телефон</a>
+        <a target="_blank" href="https://www.google.com/search?q={{ lead.name|urlencode }}+{{ lead.city|urlencode }}+instagram"><i data-lucide="camera"></i> Instagram</a>
+        <a target="_blank" href="https://www.google.com/search?q={{ lead.name|urlencode }}+{{ lead.city|urlencode }}+site"><i data-lucide="globe-2"></i> Сайт</a>
+        <a target="_blank" href="https://www.google.com/search?q={{ lead.name|urlencode }}+{{ lead.address|urlencode }}"><i data-lucide="map-pin"></i> По адресі</a>
+        <a target="_blank" href="https://www.google.com/maps/search/{{ lead.name|urlencode }}+{{ lead.city|urlencode }}"><i data-lucide="map"></i> Google Maps</a>
+      </div>
+      {% if contact_links %}
+        <div class="contact-plan">
+          <div>
+            <b><i data-lucide="search-check"></i> План web-пошуку</b>
+            <span>Підготовлені точні запити для добору телефону, сайту і соцмереж.</span>
+          </div>
+          <div class="contact-link-grid">
+            {% for item in contact_links %}
+              <a target="_blank" href="{{ item.url }}"><i data-lucide="{{ item.icon }}"></i><span>{{ item.label }}</span></a>
+            {% endfor %}
+          </div>
+        </div>
+      {% endif %}
+    </section>
+  </section>
+
+  <aside class="edit-panel">
+    <form method="post" action="{% url 'leads:update' lead.pk %}">
+      {% csrf_token %}
+      <label><span><i data-lucide="kanban"></i> Статус</span>
+        <select name="status">
+          {% for value,label in status_choices %}
+            <option value="{{ value }}" {% if lead.status == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label><span><i data-lucide="phone"></i> Телефон</span><input name="phone" value="{{ lead.phone }}"></label>
+      <label><span><i data-lucide="mail"></i> Email</span><input name="email" value="{{ lead.email }}"></label>
+      <label><span><i data-lucide="globe-2"></i> Сайт</span><input name="website" value="{{ lead.website }}"></label>
+      <label><span><i data-lucide="link"></i> Де знайшли контакт</span><input name="contact_url" value="{{ lead.contact_url }}"></label>
+      <label><span><i data-lucide="search-check"></i> Нотатки пошуку контакту</span><textarea name="contact_search">{{ lead.contact_search }}</textarea></label>
+      <label><span><i data-lucide="calendar-clock"></i> Наступний контакт</span><input name="next_follow_up_at" type="datetime-local" value="{{ lead.next_follow_up_at|date:'Y-m-d\\TH:i' }}"></label>
+      <label><span><i data-lucide="notebook-pen"></i> Нотатки дзвінка</span><textarea name="notes">{{ lead.notes }}</textarea></label>
+      <button type="submit" class="icon-button"><i data-lucide="save"></i> Зберегти</button>
+      <button type="submit" name="go" value="next" class="secondary icon-button"><i data-lucide="save-all"></i> Зберегти і далі</button>
+    </form>
+  </aside>
+</main>
+<script>
+  if (window.lucide) {
+    window.lucide.createIcons();
+  }
+  document.addEventListener("keydown", (event) => {
+    if (event.target.closest("input, textarea, select")) return;
+    if (event.key === "ArrowLeft") {
+      const prev = document.querySelector(".nav-step[href]:not(.next)");
+      if (prev) window.location.href = prev.href;
+    }
+    if (event.key === "ArrowRight") {
+      const next = document.querySelector(".nav-step.next[href]");
+      if (next) window.location.href = next.href;
+    }
+    if (event.key === "Escape") {
+      window.location.href = "{% url 'leads:list' %}";
+    }
+  });
+</script>
+{% endblock %}

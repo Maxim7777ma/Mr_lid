@@ -1,0 +1,82 @@
+{% load static %}
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Lead CRM{% endblock %}</title>
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  {% block head %}{% endblock %}
+  <link rel="stylesheet" href="{% static 'leads/app.css' %}?v=20260728-15">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-main">
+      <a class="brand" href="{% url 'leads:list' %}">UA Lead CRM</a>
+      <div class="mode-switch" title="Джерела збору лідів">
+        <button type="button" class="mode-current">
+          <i data-lucide="radar"></i><span>Джерела лідів</span><i data-lucide="chevron-down"></i>
+        </button>
+        <div class="mode-menu">
+          <a href="{% url 'leads:launch' %}?source=full_cycle" data-top-source="full_cycle">
+            <i data-lucide="radar"></i>
+            <span class="mode-text"><strong>360° збір</strong><small>OSM + web-плани</small></span>
+            <b>краще</b>
+          </a>
+          <a href="{% url 'leads:launch' %}?source=osm" data-top-source="osm">
+            <i data-lucide="map"></i>
+            <span class="mode-text"><strong>OSM точки</strong><small>OpenStreetMap бізнеси</small></span>
+            <b>активно</b>
+          </a>
+          <a href="{% url 'leads:launch' %}?source=edr_fop" data-top-source="edr_fop">
+            <i data-lucide="landmark"></i>
+            <span class="mode-text"><strong>EDR / ФОП</strong><small>офіційна база</small></span>
+            <b>доступно</b>
+          </a>
+          <a href="{% url 'leads:launch' %}?source=web_search" data-top-source="web_search">
+            <i data-lucide="globe-2"></i>
+            <span class="mode-text"><strong>Web-пошук</strong><small>контакти по CRM</small></span>
+            <b>доступно</b>
+          </a>
+          <a href="{% url 'leads:launch' %}?source=site_audit" data-top-source="site_audit">
+            <i data-lucide="shield-check"></i>
+            <span class="mode-text"><strong>Аудит сайтів</strong><small>привід для продажу</small></span>
+            <b>доступно</b>
+          </a>
+        </div>
+      </div>
+    </div>
+    <nav class="topnav">
+      <a href="{% url 'leads:list' %}"><i data-lucide="layout-grid"></i><span>Ліди</span></a>
+      <a href="{% url 'leads:launch' %}"><i data-lucide="circle-play"></i><span>Запуск</span></a>
+      <a href="{% url 'leads:map' %}"><i data-lucide="map-pinned"></i><span>Карта</span></a>
+      <a href="/admin/"><i data-lucide="settings"></i><span>Адмінка</span></a>
+    </nav>
+  </header>
+  {% if messages %}
+    <section class="messages">
+      {% for message in messages %}
+        <div class="message {{ message.tags }}">{{ message }}</div>
+      {% endfor %}
+    </section>
+  {% endif %}
+  {% block content %}{% endblock %}
+  <script>
+    document.querySelectorAll(".mode-switch").forEach((switcher) => {
+      const button = switcher.querySelector(".mode-current");
+      button.addEventListener("click", () => {
+        switcher.classList.toggle("is-open");
+      });
+    });
+    document.addEventListener("click", (event) => {
+      if (event.target.closest(".mode-switch")) return;
+      document.querySelectorAll(".mode-switch.is-open").forEach((switcher) => {
+        switcher.classList.remove("is-open");
+      });
+    });
+    if (window.lucide) {
+      window.lucide.createIcons();
+    }
+  </script>
+</body>
+</html>

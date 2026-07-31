@@ -1,0 +1,1355 @@
+{% extends "leads/base.html" %}
+{% block title %}Лиды{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+{% load static %}
+<script src="{% static 'leads/cities.js' %}"></script>
+{% endblock %}
+{% block content %}
+<main class="layout {{ page_mode }}-page">
+  <section class="workspace-head">
+    <div class="workspace-title">
+      <div class="workspace-title-mode">
+        {% if page_mode == "leads" %}
+          <span class="eyebrow">CRM обробка</span>
+          <h1>Черга готових лідів</h1>
+          <p>Працюй по режимах: знайти контакт, дзвінок, follow-up, інтерес і клієнт. Карточки мають швидкі дії без зайвих переходів.</p>
+        {% elif page_mode == "launch" %}
+          <span class="eyebrow">Збір бази</span>
+          <h1>Запуск парсера</h1>
+          <p>Обирай джерело, місто, радіус і запускай збір. Після імпорту переходь у чергу готових лідів.</p>
+        {% else %}
+          <span class="eyebrow">Гео-аналітика</span>
+          <h1>Карта лідів</h1>
+          <p>Дивись бізнеси на карті, перевіряй райони, джерела і щільність точок з урахуванням фільтрів.</p>
+        {% endif %}
+      </div>
+      <span class="eyebrow">агрессивный сбор по открытым бизнес-точкам</span>
+      <h1>Охота за лидами</h1>
+      <p>Запускай плиточный парсер, чисти дубли, находи контакты и веди сделку от первого звонка до сайта.</p>
+    </div>
+    <div class="workspace-kpis">
+      <div><i data-lucide="database"></i><b>{{ stats.total }}</b><span>всего</span></div>
+      <div><i data-lucide="flame"></i><b>{{ stats.hot }}</b><span>горячих</span></div>
+      <div><i data-lucide="search"></i><b>{{ stats.need_contact }}</b><span>найти контакт</span></div>
+      <div><i data-lucide="phone-call"></i><b>{{ stats.ready }}</b><span>готовы к звонку</span></div>
+    </div>
+  </section>
+
+  <section class="command-center launch-section">
+    <form class="run-form" id="parser-form" method="post" action="{% url 'leads:run_parser' %}" data-source-mode="full_cycle">
+      {% csrf_token %}
+      <div class="run-control-stack">
+        <div class="run-toolbar">
+          <div>
+            <b>Новый запуск</b>
+            <span>Город, радиус, лимит и точка сбора</span>
+          </div>
+          <strong>360° збір</strong>
+        </div>
+        <div class="source-modes">
+          <button type="button" class="is-active" data-source="full_cycle" data-mode-label="360° збір"><i data-lucide="radar"></i><span>360° збір</span></button>
+          <button type="button" data-source="osm" data-mode-label="Плиточный режим"><i data-lucide="map"></i><span>OSM бізнес-точки</span></button>
+          <button type="button" data-source="edr_fop" data-mode-label="ФОП / EDR"><i data-lucide="landmark"></i><span>EDR / ФОП</span></button>
+          <button type="button" data-source="web_search" data-mode-label="Web-пошук"><i data-lucide="globe-2"></i><span>Web-пошук</span></button>
+          <button type="button" data-source="site_audit" data-mode-label="Аудит сайтів"><i data-lucide="shield-check"></i><span>Аудит сайтів</span></button>
+        </div>
+        <input id="run-source" name="source" type="hidden" value="full_cycle">
+        <input id="run-profile" name="search_profile" type="hidden" value="all">
+        <div class="profile-picker">
+          <div>
+            <b>Ніша пошуку</b>
+            <span id="profile-hint">Усі малі бізнес-точки: ширше покриття, більше навантаження.</span>
+          </div>
+          <div class="profile-options">
+            <button type="button" class="is-active" data-profile="all" data-hint="Усі малі бізнес-точки: ширше покриття, більше навантаження."><i data-lucide="layers"></i><span>Усі</span></button>
+            <button type="button" data-profile="food" data-hint="Кафе, ресторани, бари, пекарні, фастфуд."><i data-lucide="utensils"></i><span>Їжа</span></button>
+            <button type="button" data-profile="beauty" data-hint="Салони, перукарні, косметика, масаж, tattoo."><i data-lucide="scissors"></i><span>Краса</span></button>
+            <button type="button" data-profile="health" data-hint="Стоматології, клініки, лікарі, аптеки, ветеринарія."><i data-lucide="heart-pulse"></i><span>Медицина</span></button>
+            <button type="button" data-profile="retail" data-hint="Квіти, одяг, техніка, меблі, подарунки, pet-магазини."><i data-lucide="shopping-bag"></i><span>Магазини</span></button>
+            <button type="button" data-profile="service" data-hint="Авто, майстри, ремонт, друк, пральні, локальні послуги."><i data-lucide="wrench"></i><span>Сервіс</span></button>
+            <button type="button" data-profile="travel" data-hint="Готелі, хостели, апартаменти, travel agencies."><i data-lucide="hotel"></i><span>Туризм</span></button>
+            <button type="button" data-profile="office" data-hint="Юристи, бухгалтери, агентства, страхування, IT, офіси."><i data-lucide="briefcase"></i><span>Офіси</span></button>
+            <button type="button" data-profile="kids" data-hint="Садочки, школи, курси, музичні та мовні школи."><i data-lucide="graduation-cap"></i><span>Навчання</span></button>
+            <button type="button" data-profile="auto" data-hint="СТО, автомийки, запчастини, шини, велосервіси."><i data-lucide="car"></i><span>Авто</span></button>
+            <button type="button" data-profile="home" data-hint="Майстри, меблі, інтер'єр, будматеріали, садові бізнеси."><i data-lucide="house"></i><span>Дім</span></button>
+            <button type="button" data-profile="sport" data-hint="Фітнес, танці, басейни, сауни, спорттовари."><i data-lucide="dumbbell"></i><span>Спорт</span></button>
+            <button type="button" data-profile="events" data-hint="Студії, фотографи, друк, рекламісти, події та B2B."><i data-lucide="calendar-days"></i><span>Івенти</span></button>
+          </div>
+        </div>
+        <div class="run-fields">
+          <label class="city-field">
+            <span class="field-title">Город <span class="hint-dot" tabindex="0" data-tip="Выберите город из списка или кликните точку на карте справа. Если точка выбрана вручную, парсер ищет вокруг неё.">?</span></span>
+            <div class="city-combo" id="city-combo">
+              <input id="run-city" name="city" placeholder="Начните писать: Kyiv, Lviv, Odesa" autocomplete="off" required>
+              <button type="button" id="city-clear" title="Очистить">×</button>
+              <div class="city-dropdown" id="city-dropdown" hidden></div>
+            </div>
+            <input id="center-lat" name="center_lat" type="hidden">
+            <input id="center-lon" name="center_lon" type="hidden">
+            <small id="city-help">Выберите город из списка или кликните точку на карте справа.</small>
+          </label>
+          <label>
+            <span class="field-title">Лимит <span class="hint-dot" tabindex="0" data-tip="Сколько лидов хотим получить за запуск. Можно 1000+, сбор идёт плитками и дубли очищаются автоматически.">?</span></span>
+            <input id="run-limit" name="limit" type="number" min="1" max="10000" value="1000" title="Лимит">
+          </label>
+          <label>
+            <span class="field-title">Радиус <span class="hint-dot" tabindex="0" data-tip="Охват вокруг выбранного центра в километрах. Максимум 100 км; большой радиус режется на маленькие плитки, чтобы переживать 504.">?</span></span>
+            <input id="run-radius" name="radius_km" type="number" min="0.5" max="100" step="0.5" value="8" title="Радиус км">
+          </label>
+          <button type="submit">Запустить парсер</button>
+        </div>
+        <details class="run-help">
+          <summary>Как работает сбор</summary>
+          <p>Город или выбранная точка делится на маленькие зоны. Если часть запросов ловит 504, остальные зоны всё равно импортируются, а дубли чистятся автоматически по OSM ID и названию.</p>
+        </details>
+        <div class="presets">
+          <span>Быстрые сценарии</span>
+          <button type="button" data-city="Kyiv" data-limit="500" data-radius="4" data-profile="all">Швидко</button>
+          <button type="button" data-city="Kyiv" data-limit="1500" data-radius="8" data-profile="food">Kyiv заклади</button>
+          <button type="button" data-city="Lviv" data-limit="1000" data-radius="7" data-profile="beauty">Lviv краса</button>
+          <button type="button" data-city="Odesa" data-limit="1200" data-radius="8" data-profile="travel">Odesa туризм</button>
+          <button type="button" data-city="Dnipro" data-limit="1200" data-radius="8" data-profile="service">Dnipro сервіс</button>
+          <button type="button" data-city="Kyiv" data-limit="3000" data-radius="12" data-profile="all">Максимум</button>
+        </div>
+      </div>
+      <div class="pick-panel">
+        <div class="pick-head">
+          <div>
+            <b>Точка поиска</b>
+            <span id="pick-status">Пока используется центр выбранного города.</span>
+          </div>
+          <button type="button" id="pick-reset">Сбросить точку</button>
+        </div>
+        <div id="pick-map" class="pick-map"></div>
+      </div>
+    </form>
+  </section>
+
+  <section class="workbench">
+    <aside class="sidebar">
+      <form class="filters filters-section" method="get">
+        <input type="hidden" name="mode" value="{{ filters.mode }}">
+        <div class="filters-head">
+          <b>Сегментація лідів</b>
+          <span>контакти, сайт, статус</span>
+        </div>
+        <input name="q" value="{{ filters.q }}" placeholder="Поиск: имя, телефон, адрес">
+        <select name="status" data-icon="circle-dot">
+          <option value="">Любой статус</option>
+          {% for value,label in status_choices %}
+            <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <select name="priority" data-icon="flame">
+          <option value="">Любой приоритет</option>
+          {% for value,label in priority_choices %}
+            <option value="{{ value }}" {% if filters.priority == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <select name="website" data-icon="globe-2">
+          <option value="">Сайт: любой</option>
+          <option value="no" {% if filters.website == "no" %}selected{% endif %}>Без сайта</option>
+          <option value="yes" {% if filters.website == "yes" %}selected{% endif %}>С сайтом</option>
+          <option value="unknown" {% if filters.website == "unknown" %}selected{% endif %}>Неизвестно</option>
+        </select>
+        <select name="website_audit" data-icon="shield-check">
+          <option value="">Аудит сайту: будь-який</option>
+          {% for value,label in website_audit_choices %}
+            <option value="{{ value }}" {% if filters.website_audit == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <select name="phone" data-icon="phone">
+          <option value="">Телефон: любой</option>
+          <option value="yes" {% if filters.phone == "yes" %}selected{% endif %}>С телефоном</option>
+          <option value="no" {% if filters.phone == "no" %}selected{% endif %}>Без телефона</option>
+        </select>
+        <select name="direction" data-icon="tag">
+          <option value="">Все направления</option>
+          {% for row in directions %}
+            <option value="{{ row.business_direction }}" {% if filters.direction == row.business_direction %}selected{% endif %}>{{ row.business_direction }} · {{ row.total }}</option>
+          {% endfor %}
+        </select>
+        <select name="provider" data-icon="database">
+          <option value="">Все провайдеры</option>
+          {% for row in providers %}
+            {% if row.source %}<option value="{{ row.source }}" {% if filters.provider == row.source %}selected{% endif %}>{{ row.source }} · {{ row.total }}</option>{% endif %}
+          {% endfor %}
+        </select>
+        <select name="niche" data-icon="radar">
+          <option value="">Усі ніші</option>
+          {% for key,label in search_profiles.items %}
+            {% if key != "all" %}<option value="{{ key }}" {% if filters.niche == key %}selected{% endif %}>{{ label }}</option>{% endif %}
+          {% endfor %}
+        </select>
+        <select name="city" data-icon="map-pin">
+          <option value="">Все города</option>
+          {% for row in cities %}
+            {% if row.city %}<option value="{{ row.city }}" {% if filters.city == row.city %}selected{% endif %}>{{ row.city }} · {{ row.total }}</option>{% endif %}
+          {% endfor %}
+        </select>
+        <select name="sort" data-icon="list-filter">
+          <option value="-score" {% if filters.sort == "-score" %}selected{% endif %}>Сначала лучшие</option>
+          <option value="created" {% if filters.sort == "created" %}selected{% endif %}>Сначала новые</option>
+          <option value="name" {% if filters.sort == "name" %}selected{% endif %}>По названию</option>
+          <option value="status" {% if filters.sort == "status" %}selected{% endif %}>По статусу</option>
+        </select>
+        <select name="page_size" data-icon="list">
+          <option value="24" {% if filters.page_size == 24 %}selected{% endif %}>24 на странице</option>
+          <option value="48" {% if filters.page_size == 48 %}selected{% endif %}>48 на странице</option>
+          <option value="96" {% if filters.page_size == 96 %}selected{% endif %}>96 на странице</option>
+        </select>
+        <div class="filter-actions">
+          <button type="submit">Фильтровать</button>
+          <a class="reset-filter" href="{% url 'leads:list' %}" title="Сбросить фильтры"><i data-lucide="rotate-ccw"></i><span>Сбросить</span></a>
+        </div>
+      </form>
+
+      <div class="guide launch-section">
+        <h2>Параметри пошуку</h2>
+        <ol>
+          <li><b>Місто або район</b> - починай писати Kyiv, Lviv, Odesa або район типу Podil Kyiv. Можна клікнути точку на карті справа.</li>
+          <li><b>Ліміт</b> - ціль по кількості лідів. Для великого збору став 1000+, система розіб'є пошук на плитки.</li>
+          <li><b>Радіус</b> - зона навколо точки. Максимум 100 км, але для чистого збору краще йти районами по 5-15 км.</li>
+          <li><b>Дублі</b> - база чиститься по OSM ID і відбитку назви/адреси, повторний запуск не засмічує CRM.</li>
+        </ol>
+      </div>
+
+      <div class="guide launch-section">
+        <h2>Як знайти контакт</h2>
+        <ol>
+          <li>Відкрий картку: перевір телефон, сайт, соцмережі, години роботи і напрям бізнесу.</li>
+          <li>Якщо телефону немає, шукай “назва + місто + телефон”, потім Instagram, Facebook, Google Maps, Prom.ua, OLX.</li>
+          <li>Для ФОП/малого бізнесу часто працює пошук по назві закладу + адреса або район.</li>
+          <li>Знайшов контакт - встав посилання/номер у картку і переведи статус у “Готовий до дзвінка”.</li>
+          <li>Після розмови зафіксуй результат, біль, бюджет, наступний крок і дату follow-up.</li>
+        </ol>
+      </div>
+
+      <div class="guide launch-section">
+        <h2>Якщо парсер падає</h2>
+        <ol>
+          <li>504 означає, що Overpass перевантажений або конкретна плитка занадто важка.</li>
+          <li>Не зупиняй збір: система імпортує успішні плитки і автоматично пробує запасні сервери.</li>
+          <li>Якщо помилок багато, зменш радіус до 3-8 км або запускай райони окремими проходами.</li>
+          <li>Для максимуму лідів роби кілька запусків: центр, спальні райони, бізнес-кластери, передмістя.</li>
+        </ol>
+      </div>
+
+      <div class="runs launch-section">
+        <h2>Останні запуски</h2>
+        {% for run in runs %}
+          <p>
+            <b>{{ run.city }}</b> · {{ run.profile_label }} · {{ run.get_status_display }} · +{{ run.created }} · оновлено {{ run.updated }} · дублів {{ run.duplicates }}
+            <small>радіус {{ run.radius_km }} км{% if run.used_radius_km %} · фактично {{ run.used_radius_km }} км{% endif %}</small>
+            {% if run.status == "failed" and run.progress_message %}<small>{{ run.progress_message|truncatechars:140 }}</small>{% endif %}
+          </p>
+        {% empty %}
+          <p>Запусків поки немає.</p>
+        {% endfor %}
+      </div>
+    </aside>
+
+    <section class="content-stack">
+      <div class="map-panel map-section">
+        <div class="map-copy">
+          <div class="map-title">
+            <h2>Карта лидов</h2>
+            <span>Текущая выдача</span>
+          </div>
+          <div class="map-metrics">
+            <div>
+              <i data-lucide="map-pinned"></i>
+              <b id="map-visible">{{ map_count }}</b>
+              <span>точек на карте</span>
+            </div>
+            <div>
+              <i data-lucide="filter"></i>
+              <b>{{ page.paginator.count }}</b>
+              <span>в фильтре</span>
+            </div>
+            <div>
+              <i data-lucide="flame"></i>
+              <b>{{ stats.hot }}</b>
+              <span>горячих</span>
+            </div>
+          </div>
+          <div class="map-tools">
+            <input id="map-search" placeholder="Найти на карте: кафе, салон, телефон">
+            <button type="button" id="map-fit">Показать все</button>
+          </div>
+          <p>Карта показывает бизнесы из базы с учётом выбранных фильтров.</p>
+        </div>
+        <div id="lead-map" class="lead-map"></div>
+      </div>
+
+      <section class="cards leads-section {% if highlight_parser %}cards-highlight{% endif %}" id="cards-section">
+      <div class="lead-workflow">
+        <div class="workflow-head">
+          <div>
+            <b>Режим роботи по лідах</b>
+            <span>Обери чергу і працюй послідовно: контакт, дзвінок, follow-up, інтерес, клієнт.</span>
+          </div>
+          {% if first_lead %}
+            <a class="queue-start" href="{% url 'leads:detail' first_lead.pk %}"><i data-lucide="play"></i> Почати з першого</a>
+          {% endif %}
+        </div>
+        <div class="workflow-steps">
+          {% for step in work_modes %}
+            <a class="{% if filters.mode == step.key and not filters.status %}is-active{% endif %}" href="{% url 'leads:list' %}?mode={{ step.key }}">
+              <i data-lucide="{{ step.icon }}"></i>
+              <strong>{{ step.count }}</strong>
+              <span>{{ step.label }}<small>{{ step.hint }}</small></span>
+            </a>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="score-guide">
+        <div>
+          <b>Як читати картки</b>
+          <span>Оцінка показує, з кого краще починати: контактність, сайт, напрям бізнесу і готовність до дзвінка.</span>
+        </div>
+        <div class="score-scale">
+          <span class="score-chip score-70">70+ теплий</span>
+          <span class="score-chip score-80">80+ пріоритет</span>
+          <span class="score-chip score-90">90+ гарячий</span>
+          <span class="score-chip score-100">100 максимум</span>
+        </div>
+      </div>
+      {% if highlight_parser %}
+        <div class="fresh-banner">
+          <b>Ліди оновлено</b>
+          <span>Перші картки підсвічені. Починай з гарячих, без сайту або з телефоном.</span>
+        </div>
+      {% endif %}
+      {% for lead in page.object_list %}
+        <article class="lead-card {{ lead.priority }} tone-{{ lead.card_tone }} score-level-{% if lead.score >= 100 %}100{% elif lead.score >= 90 %}90{% elif lead.score >= 80 %}80{% elif lead.score >= 70 %}70{% else %}low{% endif %}">
+          <div class="shine"></div>
+          <div class="card-head">
+            <span class="category-icon"><i data-lucide="{{ lead.card_icon }}"></i></span>
+            <div class="card-title">
+              <a class="card-name" href="{% url 'leads:detail' lead.pk %}"><strong>{{ lead.name }}</strong></a>
+              <small>{{ lead.business_direction|default:"Малий бізнес" }} · {{ lead.city }}</small>
+            </div>
+            <span class="score-badge">{{ lead.score }}</span>
+          </div>
+          <p class="card-line"><span><i data-lucide="tag"></i>Тип</span>{{ lead.category_label|default:lead.category }}</p>
+          <p class="card-line"><span><i data-lucide="map-pin"></i>Адрес</span>{{ lead.address|default:"Адрес не указан" }}</p>
+          {% if lead.opening_hours or lead.brand or lead.operator %}
+            <p class="micro-data">
+              {% if lead.opening_hours %}{{ lead.opening_hours }}{% endif %}
+              {% if lead.brand %} · brand: {{ lead.brand }}{% endif %}
+              {% if lead.operator %} · operator: {{ lead.operator }}{% endif %}
+            </p>
+          {% endif %}
+          <div class="badges">
+            <em class="badge-status"><i data-lucide="{{ lead.status_icon }}"></i>{{ lead.get_status_display }}</em>
+            <em class="{% if lead.phone %}badge-good{% else %}badge-warn{% endif %}"><i data-lucide="phone"></i>{% if lead.phone %}є телефон{% else %}немає телефону{% endif %}</em>
+            <em class="{% if lead.website %}badge-muted{% else %}badge-hot{% endif %}"><i data-lucide="globe-2"></i>{% if lead.website %}є сайт{% else %}без сайту{% endif %}</em>
+            {% if lead.website_audit_status != "unknown" %}<em class="{{ lead.website_audit_badge_class }}"><i data-lucide="{{ lead.website_audit_icon }}"></i>{{ lead.get_website_audit_status_display }}{% if lead.website_audit_score %} · {{ lead.website_audit_score }}{% endif %}</em>{% endif %}
+            {% if lead.social_links %}<em class="badge-good"><i data-lucide="share-2"></i>соцмережі</em>{% endif %}
+            {% if lead.messengers %}<em class="badge-good"><i data-lucide="message-circle"></i>месенджер</em>{% endif %}
+          </div>
+          <small>{{ lead.offer_angle }}</small>
+          <div class="card-actions">
+            <a class="card-open" href="{% url 'leads:detail' lead.pk %}"><i data-lucide="panel-right-open"></i> Відкрити</a>
+            {% if lead.phone %}
+              <a class="card-call" href="tel:{{ lead.phone }}"><i data-lucide="phone-call"></i> Дзвінок</a>
+            {% else %}
+              <a class="card-open" target="_blank" href="https://www.google.com/search?q={{ lead.name|urlencode }}+{{ lead.city|urlencode }}+телефон"><i data-lucide="search"></i> Знайти телефон</a>
+            {% endif %}
+          </div>
+          <div class="card-status-actions">
+            <form method="post" action="{% url 'leads:update' lead.pk %}">
+              {% csrf_token %}
+              <input type="hidden" name="status" value="ready_to_call">
+              <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+              <button type="submit" title="Поставити готовий до дзвінка"><i data-lucide="phone-call"></i></button>
+            </form>
+            <form method="post" action="{% url 'leads:update' lead.pk %}">
+              {% csrf_token %}
+              <input type="hidden" name="status" value="called">
+              <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+              <button type="submit" title="Позвонили"><i data-lucide="phone-outgoing"></i></button>
+            </form>
+            <form method="post" action="{% url 'leads:update' lead.pk %}">
+              {% csrf_token %}
+              <input type="hidden" name="status" value="no_answer">
+              <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+              <button type="submit" title="Не відповідає"><i data-lucide="phone-off"></i></button>
+            </form>
+            <form method="post" action="{% url 'leads:update' lead.pk %}">
+              {% csrf_token %}
+              <input type="hidden" name="status" value="follow_up">
+              <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+              <button type="submit" title="Follow-up"><i data-lucide="calendar-clock"></i></button>
+            </form>
+            <form method="post" action="{% url 'leads:update' lead.pk %}">
+              {% csrf_token %}
+              <input type="hidden" name="status" value="interested">
+              <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+              <button type="submit" title="Є інтерес"><i data-lucide="sparkles"></i></button>
+            </form>
+            <form method="post" action="{% url 'leads:update' lead.pk %}">
+              {% csrf_token %}
+              <input type="hidden" name="status" value="client">
+              <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+              <button type="submit" title="Клієнт"><i data-lucide="badge-check"></i></button>
+            </form>
+          </div>
+        </article>
+      {% empty %}
+        <div class="empty">Лидов пока нет. Запусти парсер по городу сверху.</div>
+      {% endfor %}
+
+      {% if page.paginator.num_pages > 1 %}
+        <nav class="pager">
+          {% if page.has_previous %}
+            <a data-page-link href="?{% if page_query %}{{ page_query }}&{% endif %}page=1">Первая</a>
+            <a data-page-link href="?{% if page_query %}{{ page_query }}&{% endif %}page={{ page.previous_page_number }}">Назад</a>
+          {% endif %}
+          <span>{{ page.number }} / {{ page.paginator.num_pages }}</span>
+          {% if page.has_next %}
+            <a data-page-link href="?{% if page_query %}{{ page_query }}&{% endif %}page={{ page.next_page_number }}">Дальше</a>
+            <a data-page-link href="?{% if page_query %}{{ page_query }}&{% endif %}page={{ page.paginator.num_pages }}">Последняя</a>
+          {% endif %}
+        </nav>
+      {% endif %}
+      </section>
+    </section>
+  </section>
+</main>
+<div class="modal-backdrop" id="parser-modal" hidden>
+  <div class="parser-modal">
+    <div class="modal-head">
+      <div>
+        <span class="modal-kicker" id="modal-kicker">Плиточный сбор</span>
+        <h2 id="modal-title">Парсер работает</h2>
+        <p id="modal-subtitle">Создаём задачу и готовим запрос.</p>
+      </div>
+      <span id="modal-percent">0%</span>
+    </div>
+    <div class="progress"><div id="modal-progress"></div></div>
+    <div class="modal-live">
+      <span id="modal-pulse"></span>
+      <b id="modal-live-title">Идёт сбор</b>
+      <small id="modal-live-copy">Можно оставить окно открытым: прогресс обновляется автоматически.</small>
+    </div>
+    <div class="modal-tech" id="modal-tech">
+      <span>Overpass API</span>
+      <span>Grid tiles</span>
+      <span>Fallback servers</span>
+      <span>Deduplication</span>
+    </div>
+    <ol class="modal-steps">
+      <li id="step-1">Геокодинг города</li>
+      <li id="step-2">Запрос к Overpass</li>
+      <li id="step-3">Запасные серверы при 504</li>
+      <li id="step-4">Проверка дублей и импорт</li>
+    </ol>
+    <div class="modal-metrics" id="modal-metrics" hidden>
+      <div><b id="modal-created">0</b><span id="modal-created-label">новых</span></div>
+      <div><b id="modal-updated">0</b><span id="modal-updated-label">обновлено</span></div>
+      <div><b id="modal-duplicates">0</b><span id="modal-duplicates-label">дублей</span></div>
+    </div>
+    <div class="modal-result" id="modal-result"></div>
+    <div class="modal-next" id="modal-next" hidden>
+      <b>Дальше лучше так</b>
+      <ul id="modal-next-list">
+        <li>Обнови лиды и открой самые горячие карточки.</li>
+        <li>Отфильтруй “без сайта” и “найти контакт”.</li>
+        <li>Начни прозвон с тех, где есть телефон или соцсети.</li>
+      </ul>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="secondary" id="modal-close" hidden>Закрыть</button>
+      <a class="ghost" href="{% url 'leads:launch' %}?source=osm" id="modal-new-leads" hidden>Зібрати нові точки</a>
+      <a class="ghost" href="{% url 'leads:list' %}?highlight=parser" id="modal-refresh" hidden>Обновить лиды</a>
+    </div>
+  </div>
+</div>
+{{ map_leads|json_script:"map-leads-data" }}
+<script>
+  document.querySelectorAll(".presets button").forEach((button) => {
+    button.addEventListener("click", () => {
+      document.querySelector("#run-city").value = button.dataset.city;
+      clearPickedPoint();
+      selectCityByName(button.dataset.city);
+      document.querySelector("#run-limit").value = button.dataset.limit;
+      document.querySelector("#run-radius").value = button.dataset.radius;
+      if (button.dataset.profile) chooseProfile(button.dataset.profile);
+      updatePickCircle();
+    });
+  });
+
+  const cityInput = document.querySelector("#run-city");
+  const cityDropdown = document.querySelector("#city-dropdown");
+  const cityClear = document.querySelector("#city-clear");
+  const centerLatInput = document.querySelector("#center-lat");
+  const centerLonInput = document.querySelector("#center-lon");
+  const cityHelp = document.querySelector("#city-help");
+  const pickStatus = document.querySelector("#pick-status");
+  const radiusInput = document.querySelector("#run-radius");
+  const sourceInput = document.querySelector("#run-source");
+  const profileInput = document.querySelector("#run-profile");
+  const profileHint = document.querySelector("#profile-hint");
+  const runModeBadge = document.querySelector(".run-toolbar strong");
+  const runFormElement = document.querySelector("#parser-form");
+  let pickMap;
+  let pickMarker;
+  let pickCircle;
+
+  function renderCityOptions(query = "") {
+    const value = query.trim().toLowerCase();
+    const cities = (window.UA_CITIES || [])
+      .filter((city) => !value || `${city.name} ${city.local}`.toLowerCase().includes(value))
+      .slice(0, 80);
+    cityDropdown.innerHTML = cities.map((city) => `
+      <button type="button" data-name="${city.name}" data-lat="${city.lat}" data-lon="${city.lon}">
+        <b>${city.name}</b><span>${city.local}</span>
+      </button>
+    `).join("");
+    cityDropdown.hidden = !cities.length;
+  }
+
+  function setPickedPoint(lat, lon, label) {
+    centerLatInput.value = lat.toFixed(6);
+    centerLonInput.value = lon.toFixed(6);
+    pickStatus.textContent = `Поиск от точки: ${label || `${lat.toFixed(5)}, ${lon.toFixed(5)}`}`;
+    cityHelp.textContent = "Будет использована выбранная точка на карте, а не только центр города.";
+    if (pickMap) {
+      if (!pickMarker) {
+        pickMarker = L.marker([lat, lon], {draggable: true}).addTo(pickMap);
+        pickMarker.on("dragend", () => {
+          const pos = pickMarker.getLatLng();
+          setPickedPoint(pos.lat, pos.lng, "перетащенная точка");
+        });
+      }
+      pickMarker.setLatLng([lat, lon]);
+      pickMap.setView([lat, lon], Math.max(pickMap.getZoom(), 13));
+      updatePickCircle();
+    }
+  }
+
+  function clearPickedPoint() {
+    centerLatInput.value = "";
+    centerLonInput.value = "";
+    pickStatus.textContent = "Пока используется центр выбранного города.";
+    cityHelp.textContent = "Выберите город из списка или кликните точку на карте справа.";
+    if (pickMarker) {
+      pickMarker.remove();
+      pickMarker = null;
+    }
+    if (pickCircle) {
+      pickCircle.remove();
+      pickCircle = null;
+    }
+  }
+
+  function selectCity(city) {
+    cityInput.value = city.name;
+    cityDropdown.hidden = true;
+    if (pickMap) {
+      pickMap.setView([city.lat, city.lon], 12);
+      clearPickedPoint();
+      pickStatus.textContent = `Центр поиска: ${city.name} (${city.local})`;
+      updatePickCircle(city.lat, city.lon);
+    }
+  }
+
+  function selectCityByName(name) {
+    const city = (window.UA_CITIES || []).find((item) => item.name.toLowerCase() === name.toLowerCase());
+    if (city) selectCity(city);
+  }
+
+  function updatePickCircle(lat, lon) {
+    if (!pickMap) return;
+    const radiusMeters = Number(radiusInput.value || 1) * 1000;
+    const center = centerLatInput.value && centerLonInput.value
+      ? [Number(centerLatInput.value), Number(centerLonInput.value)]
+      : (lat && lon ? [lat, lon] : null);
+    if (!center) return;
+    if (!pickCircle) {
+      pickCircle = L.circle(center, {
+        radius: radiusMeters,
+        color: "#1769c2",
+        fillColor: "#1769c2",
+        fillOpacity: 0.08,
+        weight: 2,
+      }).addTo(pickMap);
+    }
+    pickCircle.setLatLng(center);
+    pickCircle.setRadius(radiusMeters);
+  }
+
+  cityInput.addEventListener("input", () => renderCityOptions(cityInput.value));
+  cityInput.addEventListener("focus", () => renderCityOptions(cityInput.value));
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest("#city-combo")) {
+      cityDropdown.hidden = true;
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      cityDropdown.hidden = true;
+      cityInput.blur();
+    }
+  });
+  cityDropdown.addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    selectCity({name: button.dataset.name, local: button.querySelector("span").textContent, lat: Number(button.dataset.lat), lon: Number(button.dataset.lon)});
+  });
+  cityClear.addEventListener("click", () => {
+    cityInput.value = "";
+    clearPickedPoint();
+    renderCityOptions("");
+    cityInput.focus();
+  });
+  radiusInput.addEventListener("input", () => updatePickCircle());
+
+  function chooseProfile(profile) {
+    const button = document.querySelector(`.profile-options button[data-profile="${profile}"]`);
+    if (!button) return;
+    document.querySelectorAll(".profile-options button").forEach((node) => node.classList.remove("is-active"));
+    button.classList.add("is-active");
+    profileInput.value = button.dataset.profile;
+    profileHint.textContent = button.dataset.hint || "";
+  }
+
+  document.querySelectorAll(".profile-options button[data-profile]").forEach((button) => {
+    button.addEventListener("click", () => chooseProfile(button.dataset.profile));
+  });
+
+  function applySourceMode(source, modeLabel) {
+    runFormElement.dataset.sourceMode = source;
+    sourceInput.value = source;
+    runModeBadge.textContent = modeLabel;
+    if (source === "osm") {
+      cityHelp.textContent = "Оберіть місто зі списку або клікніть точку на карті справа.";
+      pickStatus.textContent = centerLatInput.value
+        ? pickStatus.textContent
+        : "Поки використовується центр вибраного міста.";
+    } else if (source === "full_cycle") {
+      cityHelp.textContent = "360° збір знайде нові OSM-точки, почистить дублі і одразу підготує web-плани контактів.";
+      pickStatus.textContent = centerLatInput.value
+        ? pickStatus.textContent
+        : "360° стартує від центру міста або вибраної точки на карті.";
+    } else if (source === "edr_fop") {
+      cityHelp.textContent = "EDR/ФОП імпортує офіційні записи по місту. Радіус і точка потрібні тільки для OSM.";
+      pickStatus.textContent = "EDR працює по місту і ліміту; карту можна використовувати для наступного OSM-збору.";
+    } else if (source === "site_audit") {
+      cityHelp.textContent = "Аудит перевіряє сайти у вже зібраних лідах цього міста або ніші і знаходить приводи для продажу.";
+      pickStatus.textContent = "Карта тут лише орієнтир: аудит працює по CRM-базі, місту, ніші і ліміту.";
+    } else {
+      cityHelp.textContent = "Web-пошук готує контактні запити по вже зібраних лідах у цьому місті.";
+      pickStatus.textContent = "Web-режим не створює нові точки, а прокачує контакти в існуючих картках.";
+    }
+  }
+
+  document.querySelectorAll(".source-modes button[data-source]").forEach((button) => {
+    button.addEventListener("click", () => {
+      document.querySelectorAll(".source-modes button").forEach((node) => node.classList.remove("is-active"));
+      button.classList.add("is-active");
+      applySourceMode(button.dataset.source, button.dataset.modeLabel);
+    });
+  });
+
+  function updateTopSourceMenu(source) {
+    document.querySelectorAll("[data-top-source]").forEach((link) => {
+      const isSelected = link.dataset.topSource === source;
+      link.classList.toggle("is-selected", isSelected);
+      const badge = link.querySelector("b");
+      if (badge) badge.textContent = isSelected ? "обрано" : "доступно";
+    });
+    const current = document.querySelector(".mode-current span");
+    const selected = document.querySelector(`[data-top-source="${source}"] strong`);
+    if (current && selected) current.textContent = selected.textContent;
+  }
+
+  document.querySelectorAll(".source-modes button[data-source]").forEach((button) => {
+    button.addEventListener("click", () => updateTopSourceMenu(button.dataset.source));
+  });
+
+  document.querySelectorAll("[data-top-source]").forEach((link) => {
+    link.addEventListener("click", (event) => {
+      if (!document.querySelector(".launch-page")) return;
+      event.preventDefault();
+      const sourceButton = document.querySelector(`.source-modes button[data-source="${link.dataset.topSource}"]`);
+      if (sourceButton) {
+        sourceButton.click();
+      }
+      updateTopSourceMenu(link.dataset.topSource);
+      document.querySelector("#parser-form").scrollIntoView({behavior: "smooth", block: "start"});
+    });
+  });
+  const urlSource = new URLSearchParams(window.location.search).get("source");
+  if (urlSource) {
+    const sourceButton = document.querySelector(`.source-modes button[data-source="${urlSource}"]`);
+    if (sourceButton) sourceButton.click();
+  }
+  const urlProfile = new URLSearchParams(window.location.search).get("profile");
+  if (urlProfile) chooseProfile(urlProfile);
+  const urlCity = new URLSearchParams(window.location.search).get("city");
+  if (urlCity) {
+    cityInput.value = urlCity;
+    selectCityByName(urlCity);
+  }
+  const urlLimit = new URLSearchParams(window.location.search).get("limit");
+  if (urlLimit) document.querySelector("#run-limit").value = urlLimit;
+  const urlRadius = new URLSearchParams(window.location.search).get("radius");
+  if (urlRadius) {
+    document.querySelector("#run-radius").value = urlRadius;
+    updatePickCircle();
+  }
+  const activeSourceButton = document.querySelector(`.source-modes button[data-source="${sourceInput.value || "osm"}"]`);
+  if (activeSourceButton) applySourceMode(activeSourceButton.dataset.source, activeSourceButton.dataset.modeLabel);
+  updateTopSourceMenu(sourceInput.value || "osm");
+
+  const floatingTip = document.createElement("div");
+  floatingTip.className = "floating-tip";
+  floatingTip.hidden = true;
+  document.body.appendChild(floatingTip);
+
+  function showFloatingTip(target) {
+    floatingTip.textContent = target.dataset.tip || "";
+    if (!floatingTip.textContent) return;
+    floatingTip.hidden = false;
+    const rect = target.getBoundingClientRect();
+    const tipRect = floatingTip.getBoundingClientRect();
+    const margin = 10;
+    let left = rect.left + rect.width / 2 - tipRect.width / 2;
+    left = Math.max(margin, Math.min(left, window.innerWidth - tipRect.width - margin));
+    let top = rect.bottom + 8;
+    if (top + tipRect.height + margin > window.innerHeight) {
+      top = rect.top - tipRect.height - 8;
+    }
+    floatingTip.style.left = `${left}px`;
+    floatingTip.style.top = `${Math.max(margin, top)}px`;
+  }
+
+  function hideFloatingTip() {
+    floatingTip.hidden = true;
+  }
+
+  document.querySelectorAll(".hint-dot").forEach((tip) => {
+    tip.addEventListener("mouseenter", () => showFloatingTip(tip));
+    tip.addEventListener("focus", () => showFloatingTip(tip));
+    tip.addEventListener("mouseleave", hideFloatingTip);
+    tip.addEventListener("blur", hideFloatingTip);
+  });
+  window.addEventListener("scroll", hideFloatingTip, {passive: true});
+  window.addEventListener("resize", hideFloatingTip);
+
+  function enhanceFilterSelects() {
+    document.querySelectorAll(".filters select").forEach((select) => {
+      if (select.dataset.enhanced) return;
+      select.dataset.enhanced = "true";
+      select.classList.add("native-select");
+
+      const shell = document.createElement("div");
+      shell.className = "custom-select";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "custom-select-trigger";
+      const icon = select.dataset.icon || "list-filter";
+      button.innerHTML = `<i data-lucide="${icon}"></i><span>${select.options[select.selectedIndex]?.text || "Вибрати"}</span><i data-lucide="chevron-down"></i>`;
+      const menu = document.createElement("div");
+      menu.className = "custom-select-menu";
+      menu.hidden = true;
+
+      Array.from(select.options).forEach((option) => {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "custom-select-option";
+        item.dataset.value = option.value;
+        item.innerHTML = `<span>${option.text}</span><i data-lucide="check"></i>`;
+        if (option.selected) item.classList.add("is-selected");
+        item.addEventListener("click", () => {
+          select.value = option.value;
+          select.dispatchEvent(new Event("change", {bubbles: true}));
+          button.querySelector("span").textContent = option.text;
+          menu.querySelectorAll(".custom-select-option").forEach((node) => node.classList.remove("is-selected"));
+          item.classList.add("is-selected");
+          menu.hidden = true;
+          shell.classList.remove("is-open");
+        });
+        menu.appendChild(item);
+      });
+
+      button.addEventListener("click", () => {
+        document.querySelectorAll(".custom-select.is-open").forEach((node) => {
+          if (node !== shell) {
+            node.classList.remove("is-open");
+            node.querySelector(".custom-select-menu").hidden = true;
+          }
+        });
+        menu.hidden = !menu.hidden;
+        shell.classList.toggle("is-open", !menu.hidden);
+      });
+
+      shell.append(button, menu);
+      select.after(shell);
+    });
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  enhanceFilterSelects();
+  document.addEventListener("click", (event) => {
+    if (event.target.closest(".custom-select")) return;
+    document.querySelectorAll(".custom-select.is-open").forEach((node) => {
+      node.classList.remove("is-open");
+      node.querySelector(".custom-select-menu").hidden = true;
+    });
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    document.querySelectorAll(".custom-select.is-open").forEach((node) => {
+      node.classList.remove("is-open");
+      node.querySelector(".custom-select-menu").hidden = true;
+    });
+  });
+
+  const form = runFormElement;
+  const modal = document.querySelector("#parser-modal");
+  const modalProgress = document.querySelector("#modal-progress");
+  const modalPercent = document.querySelector("#modal-percent");
+  const modalSubtitle = document.querySelector("#modal-subtitle");
+  const modalTitle = document.querySelector("#modal-title");
+  const modalKicker = document.querySelector("#modal-kicker");
+  const modalLiveTitle = document.querySelector("#modal-live-title");
+  const modalLiveCopy = document.querySelector("#modal-live-copy");
+  const modalResult = document.querySelector("#modal-result");
+  const modalClose = document.querySelector("#modal-close");
+  const modalNewLeads = document.querySelector("#modal-new-leads");
+  const modalRefresh = document.querySelector("#modal-refresh");
+  const modalMetrics = document.querySelector("#modal-metrics");
+  const modalNext = document.querySelector("#modal-next");
+  const modalNextList = document.querySelector("#modal-next-list");
+  const modalCreated = document.querySelector("#modal-created");
+  const modalUpdated = document.querySelector("#modal-updated");
+  const modalDuplicates = document.querySelector("#modal-duplicates");
+  const modalCreatedLabel = document.querySelector("#modal-created-label");
+  const modalUpdatedLabel = document.querySelector("#modal-updated-label");
+  const modalDuplicatesLabel = document.querySelector("#modal-duplicates-label");
+  const modalTech = document.querySelector("#modal-tech");
+
+  const sourceUi = {
+    full_cycle: {
+      runningTitle: "360° збір працює",
+      runningKicker: "OSM + Web-плани",
+      tech: ["OSM tiles", "Fallback servers", "Deduplication", "Web contact plan"],
+      steps: ["Геокодинг і плитки", "Збір нових точок", "Дедуп і CRM", "Web-плани контактів"],
+    },
+    osm: {
+      runningTitle: "Парсер работает",
+      runningKicker: "Плиточный сбор",
+      tech: ["Overpass API", "Grid tiles", "Fallback servers", "Deduplication"],
+      steps: ["Геокодинг города", "Запрос к Overpass", "Запасные серверы при 504", "Проверка дублей и импорт"],
+    },
+    edr_fop: {
+      runningTitle: "Импортируем EDR / ФОП",
+      runningKicker: "Официальная база",
+      tech: ["data.gov.ua", "FOP.zip", "Clean XML", "Deduplication"],
+      steps: ["Поиск ресурса data.gov.ua", "Проверка FOP.zip", "Чтение XML", "Импорт и дубли"],
+    },
+    web_search: {
+      runningTitle: "Готуємо контакт-розвідку",
+      runningKicker: "Web-пошук",
+      tech: ["Google dorks", "Maps", "Instagram/Facebook", "Prom/OLX", "EDR check"],
+      steps: ["Відбір кандидатів", "Точні пошукові запити", "Соцмережі і маркетплейси", "Черга знайти контакт"],
+    },
+    site_audit: {
+      runningTitle: "Аудит сайтів працює",
+      runningKicker: "Перевірка сайтів",
+      tech: ["HTTP check", "HTTPS", "Mobile", "Contacts", "CTA"],
+      steps: ["Відбір сайтів", "Перевірка доступності", "Оцінка конверсії", "Черга слабких сайтів"],
+    },
+  };
+
+  function sourceConfig(source) {
+    return sourceUi[source] || sourceUi.osm;
+  }
+
+  function setSourceUi(source) {
+    const config = sourceConfig(source);
+    modalTech.innerHTML = config.tech.map((item) => `<span>${item}</span>`).join("");
+    config.steps.forEach((label, index) => {
+      const step = document.querySelector(`#step-${index + 1}`);
+      step.textContent = label;
+      step.classList.remove("done");
+    });
+  }
+
+  function setMetricLabels(created, updated, duplicates) {
+    modalCreatedLabel.textContent = created;
+    modalUpdatedLabel.textContent = updated;
+    modalDuplicatesLabel.textContent = duplicates;
+  }
+
+  function setModalState(state) {
+    modal.querySelector(".parser-modal").dataset.state = state;
+  }
+
+  function setProgress(percent, message) {
+    modalProgress.style.width = `${percent}%`;
+    modalPercent.textContent = `${percent}%`;
+    modalSubtitle.textContent = message || "Работаем";
+    document.querySelector("#step-1").classList.toggle("done", percent >= 10);
+    document.querySelector("#step-2").classList.toggle("done", percent >= 25);
+    document.querySelector("#step-3").classList.toggle("done", percent >= 50);
+    document.querySelector("#step-4").classList.toggle("done", percent >= 70);
+  }
+
+  function showStatusError(message) {
+    const source = sourceInput.value || "osm";
+    setModalState("failed");
+    setSourceUi(source);
+    setProgress(100, message || "Не удалось получить статус запуска");
+    modalKicker.textContent = "Статус недоступен";
+    modalTitle.textContent = "Запуск нужно повторить";
+    modalLiveTitle.textContent = "Сервер вернул не тот формат";
+    modalLiveCopy.textContent = "Так бывает после перезагрузки dev-сервера или старой вкладки с уже умершим запуском.";
+    modalNext.hidden = false;
+    modalNextList.innerHTML = `
+      <li>Обнови страницу запуска, чтобы забрать свежий интерфейс.</li>
+      <li>Если запуск старый, стартуй новый проход с нужной нишей и радиусом.</li>
+      <li>Для больших городов лучше идти районами: 3-8 км и выбранная точка на карте.</li>
+    `;
+    modalResult.innerHTML = `<b>Статус не прочитался.</b> ${message || "Сервер отдал HTML вместо JSON."}`;
+    modalMetrics.hidden = true;
+    modalClose.hidden = false;
+    modalNewLeads.hidden = true;
+    modalRefresh.hidden = true;
+  }
+
+  function buildNewLeadUrl(data = {}) {
+    const params = new URLSearchParams();
+    params.set("source", "full_cycle");
+    params.set("profile", data.search_profile || profileInput.value || "all");
+    const city = data.city || cityInput.value || "";
+    if (city) params.set("city", city);
+    params.set("limit", document.querySelector("#run-limit").value || data.limit || "1000");
+    params.set("radius", document.querySelector("#run-radius").value || data.radius_km || "8");
+    return `{% url 'leads:launch' %}?${params.toString()}`;
+  }
+
+  async function pollRun(statusUrl) {
+    let data;
+    try {
+      const response = await fetch(statusUrl, {headers: {"Accept": "application/json"}});
+      const contentType = response.headers.get("content-type") || "";
+      if (!contentType.includes("application/json")) {
+        throw new Error(`сервер отдал ${response.status || "ошибку"} не в JSON`);
+      }
+      data = await response.json();
+      if (!response.ok && data.status !== "failed") {
+        throw new Error(data.message || `HTTP ${response.status}`);
+      }
+    } catch (error) {
+      showStatusError(error.message);
+      return;
+    }
+    const source = data.source || sourceInput.value || "osm";
+    setProgress(data.progress || 0, data.message);
+    if (data.status === "done") {
+      setModalState("done");
+      setSourceUi(source);
+      setProgress(data.progress || 100, data.message);
+      modalCreated.textContent = data.created;
+      modalUpdated.textContent = data.updated;
+      modalDuplicates.textContent = data.duplicates;
+      modalMetrics.hidden = false;
+      modalNext.hidden = false;
+      modalKicker.textContent = "Готово к обработке";
+      if (source === "web_search") {
+        const preparedPlans = Number(data.updated || 0);
+        modalCreated.textContent = preparedPlans;
+        modalUpdated.textContent = preparedPlans;
+        modalDuplicates.textContent = Number(data.created || 0);
+        modalTitle.textContent = data.updated ? "Контакт-розвідка готова" : "Немає кандидатів для web-пошуку";
+        modalLiveTitle.textContent = data.updated ? "Плани пошуку додано в картки" : "Кандидатів не знайшлося";
+        modalLiveCopy.textContent = data.updated
+          ? "Web-пошук не створює нові бізнес-точки: він прокачує вже зібрані ліди і додає до карток точні запити для контакту."
+          : "У вибраному зрізі немає лідів без контакту або сайту. Спочатку збери точки через OSM/EDR або відкрий режим усіх лідів.";
+        setMetricLabels("лідів у роботі", "планів", "нових точок");
+        modalNextList.innerHTML = `
+          <li>Перейди в чергу “Знайти контакт” і відкрий першу картку.</li>
+          <li>Клікай план web-пошуку зверху вниз: Maps, точний Google, соцмережі, Prom/OLX, EDR.</li>
+          <li>Знайшов телефон або сайт — внеси контакт і постав “готовий до дзвінка”.</li>
+          <li>Щоб знайти нові бізнеси, натисни “Зібрати нові точки”: це запустить OSM-збір.</li>
+        `;
+        modalResult.innerHTML = data.updated
+          ? `<b>Готово.</b> Підготовлено ${data.updated} планів для існуючих лідів. Нових бізнес-точок: ${data.created}.`
+          : `<b>Пусто.</b> Зараз нема чого готувати для web-пошуку.`;
+        modalRefresh.href = "{% url 'leads:list' %}?mode=contact";
+        modalRefresh.textContent = "Відкрити чергу";
+        modalNewLeads.href = buildNewLeadUrl(data);
+        modalNewLeads.hidden = false;
+        modalNewLeads.classList.add("primary-action");
+      } else if (source === "full_cycle") {
+        modalTitle.textContent = data.created ? "360° збір готовий" : "360° збір завершився без нових точок";
+        modalLiveTitle.textContent = data.created ? "Нові бізнеси знайдені і прокачані" : "Нових точок не додалося";
+        modalLiveCopy.textContent = data.created
+          ? "Система зібрала OSM-точки, об'єднала дублі і підготувала web-плани контактів для подальшої обробки."
+          : "У цьому радіусі/ніші нових точок не знайшлося або вони вже були в CRM. Спробуй іншу точку, радіус або нішу.";
+        setMetricLabels("нових точок", "web-планів", "дублів");
+        modalNextList.innerHTML = `
+          <li>Відкрий чергу “Знайти контакт”: там уже є web-плани для добору телефону/сайту.</li>
+          <li>Якщо нових точок 0, зміни точку на карті або запусти сусідній район.</li>
+          <li>Для великих міст краще робити кілька проходів по 3-8 км.</li>
+        `;
+        modalResult.innerHTML = `<b>Готово.</b> Нових точок: ${data.created}, web-планів: ${data.updated}, дублів: ${data.duplicates}.`;
+        modalRefresh.href = "{% url 'leads:list' %}?mode=contact&highlight=parser";
+        modalRefresh.textContent = "Відкрити чергу";
+      } else if (source === "site_audit") {
+        modalTitle.textContent = data.updated ? "Аудит сайтів готовий" : "Немає сайтів для аудиту";
+        modalLiveTitle.textContent = data.created ? "Знайдені сильні приводи для продажу" : "Перевірка завершена";
+        modalLiveCopy.textContent = data.created
+          ? "Слабкі або неробочі сайти відмічені в картках. Це готова черга для дзвінка з конкретною причиною."
+          : "У вибраному зрізі немає неперевірених сайтів або проблемних результатів. Можна змінити місто/нішу чи збирати нові точки.";
+        setMetricLabels("проблемних", "перевірено", "не відкрились");
+        modalNextList.innerHTML = `
+          <li>Відкрий режим “Слабкі сайти” і починай з високого score.</li>
+          <li>У картці дивись причину: немає сайту, не відкрився, немає mobile, контактів або CTA.</li>
+          <li>На дзвінку заходь не “купіть сайт”, а “бачу, де ви можете втрачати заявки”.</li>
+        `;
+        modalResult.innerHTML = `<b>Готово.</b> Проблемних: ${data.created}, перевірено: ${data.updated}, не відкрились: ${data.duplicates}.`;
+        modalRefresh.href = "{% url 'leads:list' %}?mode=audit&highlight=parser";
+        modalRefresh.textContent = "Відкрити слабкі сайти";
+      } else if (source === "edr_fop") {
+        modalTitle.textContent = "EDR / ФОП импорт завершён";
+        modalLiveTitle.textContent = "ФОП импортированы";
+        modalLiveCopy.textContent = "Это официальные записи без готовых телефонов: дальше запускай web-поиск и вручную добирай контакт.";
+        setMetricLabels("новых", "обновлено", "дублей");
+        modalNextList.innerHTML = `
+          <li>Отфильтруй “найти контакт” и запусти Web-поиск по этим лидам.</li>
+          <li>Начни с карточек с нормальным названием и городом.</li>
+          <li>После найденного телефона ставь статус “готов к звонку”.</li>
+        `;
+        modalResult.innerHTML = `<b>Готово.</b> Новых ФОП: ${data.created}, обновлено: ${data.updated}, дублей: ${data.duplicates}.`;
+      } else {
+        modalTitle.textContent = "Сбор завершён";
+        modalLiveTitle.textContent = "Лиды импортированы";
+        modalLiveCopy.textContent = "Теперь обнови выдачу и начинай разбор с горячих карточек.";
+        setMetricLabels("новых", "обновлено", "дублей");
+        modalNextList.innerHTML = `
+          <li>Обнови лиды: свежие карточки подсветятся в выдаче.</li>
+          <li>Отфильтруй “без сайта” и начни с приоритета hot/warm.</li>
+          <li>Открой карточку, проверь контакты и ставь статус “готов к звонку”.</li>
+        `;
+        modalResult.innerHTML = `<b>Готово.</b> Новых: ${data.created}, обновлено: ${data.updated}, дублей: ${data.duplicates}.`;
+      }
+      modalClose.hidden = false;
+      if (source !== "web_search") {
+        modalNewLeads.hidden = true;
+        modalNewLeads.classList.remove("primary-action");
+      }
+      modalRefresh.hidden = source === "web_search" && !data.updated;
+      modalRefresh.classList.add("primary-action");
+      return;
+    }
+    if (data.status === "failed") {
+      setModalState("failed");
+      setSourceUi(source);
+      setProgress(data.progress || 100, data.message);
+      modalKicker.textContent = "Парсер остановился";
+      if (source === "edr_fop") {
+        modalTitle.textContent = "EDR / ФОП не импортировался";
+        modalLiveTitle.textContent = "Проблема с официальным архивом";
+        modalLiveCopy.textContent = "ZIP найден, но внутри бывает грязный XML. Парсер теперь чистит его и стоит повторить запуск.";
+        modalNextList.innerHTML = `
+          <li>Нажми EDR / ФОП ещё раз: кеш проверится и XML будет очищаться при чтении.</li>
+          <li>Поставь лимит 100-300 для первого прохода, чтобы быстро проверить импорт.</li>
+          <li>После импорта запускай Web-поиск, потому что в EDR обычно нет телефонов.</li>
+        `;
+      } else if (source === "web_search") {
+        modalTitle.textContent = "Web-поиск не подготовлен";
+        modalLiveTitle.textContent = "CRM не дала кандидатов";
+        modalLiveCopy.textContent = "Сначала нужны лиды в базе, потом web-режим создаёт ссылки для поиска контакта.";
+        modalNextList.innerHTML = `
+          <li>Запусти OSM бізнес-точки или EDR / ФОП.</li>
+          <li>Затем фильтруй “без телефона” или “без сайта”.</li>
+          <li>Повтори Web-поиск для найденных лидов.</li>
+        `;
+      } else if (source === "site_audit") {
+        modalTitle.textContent = "Аудит сайтів не завершився";
+        modalLiveTitle.textContent = "Сайти відповідали нестабільно";
+        modalLiveCopy.textContent = "Зменш ліміт або запусти аудит по конкретному місту/ніші.";
+        modalNextList.innerHTML = `
+          <li>Постав ліміт 50-200 і повтори аудит.</li>
+          <li>Фільтруй по ніші, щоб не перевіряти всю базу одразу.</li>
+          <li>Якщо частина сайтів не відкривається, це теж привід для дзвінка після повтору.</li>
+        `;
+      } else {
+        modalTitle.textContent = "Нужно перезапустить мягче";
+        modalLiveTitle.textContent = "Есть варианты";
+        modalLiveCopy.textContent = "Чаще всего помогает меньший радиус или запуск районами.";
+        modalNextList.innerHTML = `
+          <li>Поставь радиус 3-8 км и запусти нужный район отдельно.</li>
+          <li>Если город большой, кликай точку на карте и собирай по частям.</li>
+          <li>Повтори через пару минут: Overpass иногда временно режет тяжёлые плитки.</li>
+        `;
+      }
+      modalNext.hidden = false;
+      modalResult.innerHTML = `<b>Не вышло.</b> ${data.hint || data.error || "Попробуйте меньший радиус."}`;
+      modalClose.hidden = false;
+      modalNewLeads.hidden = true;
+      modalRefresh.hidden = true;
+      return;
+    }
+    setTimeout(() => pollRun(statusUrl), 1400);
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    modal.hidden = false;
+    setModalState("running");
+    const activeSource = sourceInput.value;
+    const config = sourceConfig(activeSource);
+    setSourceUi(activeSource);
+    if (activeSource === "web_search") {
+      setMetricLabels("лідів у роботі", "планів", "нових точок");
+    } else if (activeSource === "full_cycle") {
+      setMetricLabels("нових точок", "web-планів", "дублів");
+    } else if (activeSource === "site_audit") {
+      setMetricLabels("проблемних", "перевірено", "не відкрились");
+    } else {
+      setMetricLabels("новых", "обновлено", "дублей");
+    }
+    modalTitle.textContent = config.runningTitle;
+    modalKicker.textContent = config.runningKicker;
+    modalLiveTitle.textContent = "Идёт сбор";
+    modalLiveCopy.textContent = activeSource === "web_search"
+      ? "Система подготовит поисковые ссылки в карточках лидов."
+      : (activeSource === "full_cycle"
+        ? "Система збере нові точки, почистить дублі і підготує web-плани."
+        : (activeSource === "site_audit"
+          ? "Система перевірить сайти і відмітить слабкі місця в картках."
+          : "Можно оставить окно открытым: прогресс обновляется автоматически."));
+    modalClose.hidden = true;
+    modalNewLeads.hidden = true;
+    modalNewLeads.classList.remove("primary-action");
+    modalRefresh.hidden = true;
+    modalRefresh.href = "{% url 'leads:list' %}?highlight=parser";
+    modalRefresh.textContent = "Обновить лиды";
+    modalRefresh.classList.remove("primary-action");
+    modalMetrics.hidden = true;
+    modalNext.hidden = true;
+    modalResult.textContent = "";
+    setProgress(3, "Создаём задачу");
+    let data;
+    try {
+      const response = await fetch(form.action, {
+        method: "POST",
+        headers: {"X-Requested-With": "XMLHttpRequest", "Accept": "application/json"},
+        body: new FormData(form),
+      });
+      const contentType = response.headers.get("content-type") || "";
+      if (!contentType.includes("application/json")) {
+        throw new Error(`сервер отдал ${response.status || "ошибку"} не в JSON`);
+      }
+      data = await response.json();
+    } catch (error) {
+      showStatusError(error.message);
+      return;
+    }
+    if (!data.ok) {
+      setProgress(100, "Ошибка запуска");
+      modalResult.textContent = data.error || "Проверьте параметры поиска.";
+      modalClose.hidden = false;
+      return;
+    }
+    pollRun(data.status_url);
+  });
+
+  modalClose.addEventListener("click", () => {
+    modal.hidden = true;
+  });
+
+  let cardsLoading = false;
+
+  async function loadCardsPage(url) {
+    if (cardsLoading) return;
+    const currentCards = document.querySelector("#cards-section");
+    if (!currentCards) return;
+    cardsLoading = true;
+    currentCards.classList.add("is-loading");
+    try {
+      const response = await fetch(url, {headers: {"X-Requested-With": "XMLHttpRequest"}});
+      const html = await response.text();
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const nextCards = doc.querySelector("#cards-section");
+      if (!nextCards) {
+        window.location.href = url;
+        return;
+      }
+      currentCards.replaceWith(nextCards);
+      window.history.pushState({}, "", url);
+      nextCards.scrollIntoView({behavior: "smooth", block: "start"});
+      if (window.lucide) {
+        window.lucide.createIcons();
+      }
+    } catch (error) {
+      window.location.href = url;
+    } finally {
+      cardsLoading = false;
+    }
+  }
+
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest("[data-page-link]");
+    if (!link) return;
+    event.preventDefault();
+    loadCardsPage(link.href);
+  });
+
+  window.addEventListener("popstate", () => {
+    loadCardsPage(window.location.href);
+  });
+
+  function cardFitsMode(status, hasPhone) {
+    const mode = new URLSearchParams(window.location.search).get("mode") || "ready";
+    if (mode === "all") return true;
+    if (mode === "ready") return status === "ready_to_call";
+    if (mode === "contact") return status === "find_contact" || !hasPhone;
+    if (mode === "follow") return ["follow_up", "no_answer"].includes(status);
+    if (mode === "interest") return status === "interested";
+    if (mode === "closed") return ["client", "refused"].includes(status);
+    return true;
+  }
+
+  document.addEventListener("submit", async (event) => {
+    const statusForm = event.target.closest(".card-status-actions form");
+    if (!statusForm) return;
+    event.preventDefault();
+    const card = statusForm.closest(".lead-card");
+    card.classList.add("is-updating");
+    try {
+      const response = await fetch(statusForm.action, {
+        method: "POST",
+        headers: {"X-Requested-With": "XMLHttpRequest"},
+        body: new FormData(statusForm),
+      });
+      const data = await response.json();
+      if (!data.ok) throw new Error("update failed");
+      const badge = card.querySelector(".badge-status");
+      if (badge) {
+        badge.innerHTML = `<i data-lucide="${data.status_icon}"></i>${data.status_label}`;
+      }
+      card.classList.remove("is-updating");
+      card.classList.add("is-updated");
+      if (!cardFitsMode(data.status, data.has_phone)) {
+        setTimeout(() => card.remove(), 260);
+      }
+      if (window.lucide) window.lucide.createIcons();
+    } catch (error) {
+      window.location.href = statusForm.querySelector('[name="return_to"]')?.value || window.location.href;
+    }
+  });
+
+  const mapData = JSON.parse(document.querySelector("#map-leads-data").textContent || "[]");
+  const visibleCounter = document.querySelector("#map-visible");
+  const mapElement = document.querySelector("#lead-map");
+
+  function markerColor(item) {
+    if (item.priority === "hot") return "#bd3434";
+    if (item.priority === "warm") return "#b77705";
+    return "#1769c2";
+  }
+
+  function leadPopup(item) {
+    const phone = item.phone ? `<a href="tel:${item.phone}">${item.phone}</a>` : "телефон не найден";
+    const site = item.website ? `<a href="${item.website}" target="_blank">сайт</a>` : "без сайта";
+    return `
+      <div class="map-popup">
+        <b>${item.name}</b>
+        <span>${item.category || "business"} · ${item.city || ""}</span>
+        <small>${item.address || "адрес не указан"}</small>
+        <small>${phone} · ${site}</small>
+        <small>${item.source || "джерело не вказано"}</small>
+        <a class="popup-btn" href="${item.url}">Открыть карточку</a>
+      </div>
+    `;
+  }
+
+  if (window.L && mapData.length) {
+    const leafletMap = L.map("lead-map", {scrollWheelZoom: true, attributionControl: false});
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+    }).addTo(leafletMap);
+
+    const markers = [];
+    const markerLayer = L.layerGroup().addTo(leafletMap);
+
+    function drawMarkers(items) {
+      markerLayer.clearLayers();
+      markers.length = 0;
+      items.forEach((item) => {
+        const marker = L.circleMarker([item.lat, item.lon], {
+          radius: 8,
+          color: "#ffffff",
+          weight: 2,
+          fillColor: markerColor(item),
+          fillOpacity: 0.92,
+        }).bindPopup(leadPopup(item));
+        marker.addTo(markerLayer);
+        markers.push(marker);
+      });
+      visibleCounter.textContent = items.length;
+      if (markers.length) {
+        const group = L.featureGroup(markers);
+        leafletMap.fitBounds(group.getBounds().pad(0.18));
+      }
+    }
+
+    function searchItems(query) {
+      const value = query.trim().toLowerCase();
+      if (!value) return mapData;
+      return mapData.filter((item) => [
+        item.name,
+        item.category,
+        item.category_label,
+        item.business_direction,
+        item.city,
+        item.address,
+        item.phone,
+        item.status,
+        item.source,
+      ].join(" ").toLowerCase().includes(value));
+    }
+
+    drawMarkers(mapData);
+    document.querySelector("#map-search").addEventListener("input", (event) => {
+      drawMarkers(searchItems(event.target.value));
+    });
+    document.querySelector("#map-fit").addEventListener("click", () => {
+      document.querySelector("#map-search").value = "";
+      drawMarkers(mapData);
+    });
+  } else {
+    mapElement.innerHTML = "<span>Нет координат в текущей выборке. Запусти парсер или сбрось фильтры.</span>";
+  }
+
+  if (window.L) {
+    pickMap = L.map("pick-map", {scrollWheelZoom: true, attributionControl: false}).setView([49.0, 31.0], 6);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+    }).addTo(pickMap);
+    pickMap.on("click", (event) => {
+      const label = cityInput.value ? `${cityInput.value}, выбранная точка` : "выбранная точка";
+      if (!cityInput.value) cityInput.value = `Point ${event.latlng.lat.toFixed(5)}, ${event.latlng.lng.toFixed(5)}`;
+      setPickedPoint(event.latlng.lat, event.latlng.lng, label);
+    });
+    document.querySelector("#pick-reset").addEventListener("click", () => {
+      clearPickedPoint();
+      if (cityInput.value) selectCityByName(cityInput.value);
+    });
+    selectCityByName("Kyiv");
+  }
+  if (window.lucide) {
+    window.lucide.createIcons();
+  }
+</script>
+{% endblock %}
